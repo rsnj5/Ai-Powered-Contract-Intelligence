@@ -41,4 +41,9 @@ public class ContractController {
     public Contract get(@PathVariable Long id) {
         return service.get(id);
     }
+
+    @PostMapping("/{id}/validate")
+    public Contract revalidate(@PathVariable Long id) {
+        return service.revalidate(id);
+    }
 }

@@ -3,6 +3,7 @@ package com.example.contract_backend.service;
 import com.example.contract_backend.dto.ExtractionResult;
 import com.example.contract_backend.model.*;
 import com.example.contract_backend.repository.ContractRepository;
+import com.example.contract_backend.validation.ValidationService;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -14,14 +15,16 @@ public class ContractService {
 
     private final ContractRepository repository;
     private final AiServiceClient aiClient;
+    private final ValidationService validationService;
 
-    public ContractService(ContractRepository repository, AiServiceClient aiClient) {
+    public ContractService(ContractRepository repository, AiServiceClient aiClient,
+                           ValidationService validationService) {
         this.repository = repository;
         this.aiClient = aiClient;
+        this.validationService = validationService;
     }
 
-    // No @Transactional here: don't hold a DB connection during the slow AI call.
-    // repository.save() runs in its own transaction and cascades to the children.
+    // No @Transactional: don't hold a DB connection during the slow AI call.
     public Contract uploadAndExtract(String fileName, byte[] pdfBytes) {
         ExtractionResult r = aiClient.extract(fileName, pdfBytes);
 
@@ -57,16 +60,15 @@ public class ContractService {
             rs.setEvidence(s.evidence());
             c.getRevenueShares().add(rs);
         }
+
+        validationService.validate(c);
         return repository.save(c);
     }
 
     @Transactional(readOnly = true)
     public List<Contract> list() {
         List<Contract> all = repository.findAll();
-        all.forEach(c -> {
-            c.getPaymentTerms().size();
-            c.getRevenueShares().size();
-        });
+        all.forEach(this::initialize);
         return all;
     }
 
@@ -74,8 +76,22 @@ public class ContractService {
     public Contract get(Long id) {
         Contract c = repository.findById(id)
                 .orElseThrow(() -> new NoSuchElementException("Contract " + id + " not found"));
+        initialize(c);
+        return c;
+    }
+
+    @Transactional
+    public Contract revalidate(Long id) {
+        Contract c = repository.findById(id)
+                .orElseThrow(() -> new NoSuchElementException("Contract " + id + " not found"));
+        validationService.validate(c);
+        initialize(c);
+        return c;
+    }
+
+    private void initialize(Contract c) {
         c.getPaymentTerms().size();
         c.getRevenueShares().size();
-        return c;
+        c.getValidationIssues().size();
     }
 }
